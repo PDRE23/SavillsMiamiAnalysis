@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-from lease_analysis.utils.ui_helpers import create_metric_section
 from lease_analysis.visualization.charts import create_comparison_chart
 
 def render_comparison_tab():
@@ -12,17 +11,30 @@ def render_comparison_tab():
     
     st.subheader("📊 Scenario Comparison")
     
-    # Create comparison metrics
+    # Create comparison metrics (robust to label variants and formats)
     metrics = []
     for idx, (p, s, wf) in enumerate(results):
+        # Parse total cost
+        total_cost_raw = s.get("Total Cost", 0)
+        try:
+            total_cost = float(str(total_cost_raw).replace("$", "").replace(",", "").strip())
+        except Exception:
+            total_cost = 0.0
+
+        # Find NPV label key
+        npv_key = next((k for k in s.keys() if str(k).startswith("NPV")), None)
+        npv_val_raw = s.get(npv_key) if npv_key else 0
+        try:
+            npv_val = float(str(npv_val_raw).replace("$", "").replace(",", "").strip())
+        except Exception:
+            npv_val = 0.0
+
         metrics.append({
-            "Scenario": s["Option"],
-            "Total Cost": s["Total Cost"],
-            "NPV": s["NPV"],
-            "IRR": s["IRR"],
-            "ROI": s["ROI"],
-            "Payback": s["Payback"],
-            "Avg. Annual Cost": s["Avg. Annual Cost"]
+            "Scenario": s.get("Option", f"Scenario {idx+1}"),
+            "Total Cost": total_cost,
+            "NPV": npv_val,
+            "Avg Eff. Rent": s.get("Avg Eff. Rent", "N/A"),
+            "Payback": s.get("Payback", "N/A"),
         })
     
     # Display comparison table

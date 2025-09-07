@@ -7,58 +7,50 @@ def render_purchase_analysis_tab():
     """Render the purchase analysis tab with results and visualizations."""
     results = st.session_state.get("purchase_results", [])
     if not results:
-        st.warning("Run purchase analysis first in Inputs.")
+        st.warning("⚠️ Run purchase analysis first in Inputs tab.")
         return
     
     for idx, (p, s, wf) in enumerate(results):
-        st.subheader(f"Purchase Scenario {idx+1}: {s['Option']}")
+        st.subheader(f"🏠 Purchase Scenario {idx+1}: {s.get('Option', f'Purchase {idx+1}')}")
         
         # Display metrics
         st.markdown("### 📊 Purchase Summary")
-        
-        # Create metric columns for purchase analysis
-        col1, col2, col3 = st.columns(3)
-        
-        with col1:
-            st.metric("Property Value", s["Property Value"])
-            st.metric("Down Payment", s["Down Payment"])
-            st.metric("Loan Amount", s["Loan Amount"])
-            st.metric("Monthly Payment", s["Monthly Payment"])
-        
-        with col2:
-            st.metric("Total Investment", s["Total Investment"])
-            st.metric("Final Property Value", s["Final Property Value"])
-            st.metric("Total Return", s["Total Return"])
-            st.metric("Cap Rate", s["Cap Rate"])
-        
-        with col3:
-            st.metric("NPV", s[f"NPV ({p['discount_rate']:.2f}%)"])
-            st.metric("IRR", s["IRR"])
-            st.metric("ROI", s["ROI"])
-            st.metric("Cash-on-Cash", s["Cash-on-Cash"])
+        try:
+            create_metric_section(s, "purchase")
+        except Exception as e:
+            st.error(f"Error displaying metrics: {str(e)}")
+            st.write("Raw summary data:", s)
         
         # Create and display charts
         st.markdown("### 📈 Annual Cash Flow Breakdown")
-        purchase_fig = create_purchase_breakdown_chart(wf)
-        st.plotly_chart(purchase_fig, use_container_width=True)
+        try:
+            purchase_fig = create_purchase_breakdown_chart(wf)
+            st.plotly_chart(purchase_fig, use_container_width=True)
+        except Exception as e:
+            st.error(f"Error creating chart: {str(e)}")
         
         # Display cash flow table
         with st.expander("📋 Show Detailed Cash Flow Table"):
-            disp = wf.copy()
-            for c in disp.columns:
-                if c not in ["Year", "Period"]:
-                    disp[c] = disp[c].map(lambda x: f"${int(x):,}")
-            st.dataframe(disp, use_container_width=True)
+            try:
+                disp = wf.copy()
+                for c in disp.columns:
+                    if c not in ["Year", "Period"]:
+                        disp[c] = disp[c].map(lambda x: f"${int(x):,}" if pd.notna(x) else "N/A")
+                st.dataframe(disp, use_container_width=True)
+            except Exception as e:
+                st.error(f"Error displaying cash flow table: {str(e)}")
+                st.write("Raw cash flow data:", wf)
         
-        # Display equity build-up
-        st.markdown("### 🏠 Equity Build-up")
-        equity_cols = ["Year", "Property Value", "Cumulative Equity"]
-        equity_df = wf[equity_cols].copy()
-        equity_df["Loan Balance"] = equity_df["Property Value"] - equity_df["Cumulative Equity"]
-        
-        # Format for display
-        display_df = equity_df.copy()
-        for c in ["Property Value", "Cumulative Equity", "Loan Balance"]:
-            display_df[c] = display_df[c].map(lambda x: f"${int(x):,}")
-        
-        st.dataframe(display_df, use_container_width=True) 
+        # Display equity/proceeds context if available
+        st.markdown("### 🧾 Key Annual Figures")
+        try:
+            display_cols = [c for c in ["Year", "Property Value", "NOI", "Principal", "Interest", "Net Cash Flow"] if c in wf.columns]
+            if display_cols:
+                disp = wf[display_cols].copy()
+                for c in disp.columns:
+                    if c != "Year":
+                        disp[c] = disp[c].map(lambda x: f"${int(x):,}" if pd.notna(x) else "N/A")
+                st.dataframe(disp, use_container_width=True)
+        except Exception as e:
+            st.error(f"Error displaying key figures: {str(e)}")
+            st.write("Raw data:", wf)

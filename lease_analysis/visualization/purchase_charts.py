@@ -27,7 +27,13 @@ def create_purchase_breakdown_chart(cash_flow_df):
     }
     
     # Add bars for each cost component
-    for col in ["Rental Income", "Property Tax", "Insurance", "Maintenance", "HOA", "Mortgage Payment"]:
+    # Columns supported by current purchase calculator rows
+    supported_cols = [
+        "Rental Income",
+        "Operating Expenses",
+        "Mortgage Payment",
+    ]
+    for col in supported_cols:
         if col in cash_flow_df.columns:
             # Use absolute values for display
             values = abs(cash_flow_df[col])

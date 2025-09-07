@@ -15,41 +15,62 @@ def create_rent_breakdown_chart(cash_flow_df):
     """
     fig = go.Figure()
     
-    # Add bars for each cost component
-    for col in ["Base Rent", "Opex", "Parking Exp"]:
-        if col in cash_flow_df.columns:
-            fig.add_trace(go.Bar(
-                name=col,
-                x=cash_flow_df["Period"],
-                y=cash_flow_df[col],
-                text=[f"${x:,.0f}" for x in cash_flow_df[col]],
-                textposition="auto",
-            ))
+    # Map possible column name variants from calculator to chart series
+    column_variants = {
+        "Base": ["Base Cost", "Base Rent"],
+        "Opex": ["Opex Cost", "Opex"],
+        "Parking Exp": ["Parking Exp"],
+    }
+
+    for series_name, variants in column_variants.items():
+        selected_col = next((v for v in variants if v in cash_flow_df.columns), None)
+        if selected_col is not None:
+            fig.add_trace(
+                go.Bar(
+                    name=series_name,
+                    x=cash_flow_df["Period"],
+                    y=cash_flow_df[selected_col],
+                    text=[f"${x:,.0f}" for x in cash_flow_df[selected_col]],
+                    textposition="auto",
+                )
+            )
     
     # Update layout
     fig.update_layout(
         title="Annual Rent Breakdown",
-        xaxis_title="Year",
+        xaxis_title="Period",
         yaxis_title="Cost ($)",
         barmode="stack",
         showlegend=True,
         legend_title="Components",
-        template="plotly_white"
+        template="plotly_white",
     )
     
     return fig
 
 def create_comparison_chart(results):
     """Create a bar chart comparing key metrics across scenarios."""
-    # Extract metrics for comparison
+    # Extract metrics for comparison with robust parsing
     metrics = []
     for idx, (p, s, wf) in enumerate(results):
+        scenario_name = s.get("Option", f"Scenario {idx+1}")
+        total_cost_raw = s.get("Total Cost", 0)
+        try:
+            total_cost = float(str(total_cost_raw).replace("$", "").replace(",", "").strip())
+        except Exception:
+            total_cost = 0.0
+
+        npv_key = next((k for k in s.keys() if str(k).startswith("NPV")), None)
+        npv_raw = s.get(npv_key) if npv_key else 0
+        try:
+            npv_val = float(str(npv_raw).replace("$", "").replace(",", "").strip())
+        except Exception:
+            npv_val = 0.0
+
         metrics.append({
-            "Scenario": s["Option"],
-            "Total Cost": s["Total Cost"],
-            "NPV": s["NPV"],
-            "IRR": s["IRR"],
-            "ROI": s["ROI"]
+            "Scenario": scenario_name,
+            "Total Cost": total_cost,
+            "NPV": npv_val,
         })
     
     # Create DataFrame
@@ -59,12 +80,12 @@ def create_comparison_chart(results):
     fig = go.Figure()
     
     # Add bars for each metric
-    for metric in ["Total Cost", "NPV", "IRR", "ROI"]:
+    for metric in ["Total Cost", "NPV"]:
         fig.add_trace(go.Bar(
             name=metric,
             x=df["Scenario"],
             y=df[metric],
-            text=[f"${x:,.0f}" if metric in ["Total Cost", "NPV"] else f"{x:.1f}%" for x in df[metric]],
+            text=[f"${x:,.0f}" for x in df[metric]],
             textposition="auto",
         ))
     
