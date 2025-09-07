@@ -1,11 +1,18 @@
+from typing import Dict, Tuple, List, Union, Optional
+from datetime import date, timedelta
+from dateutil.relativedelta import relativedelta
+from functools import lru_cache
 import pandas as pd
 import numpy as np
 import numpy_financial as npf
-from datetime import date, timedelta
-from dateutil.relativedelta import relativedelta
+from .performance import measure_time
+from .error_handling import handle_errors, validate_input, AppError
+from .state_manager import AppState
 
-def analyze_lease(p):
-    """Analyze lease parameters and return summary and cash flow data."""
+@measure_time
+@handle_errors(show_error_ui=True)
+def analyze_lease(p: Dict[str, Union[str, float, int, date, List[float], bool, None]]) -> Tuple[Dict[str, Union[str, float]], pd.DataFrame]:
+    """Analyze lease with performance monitoring and error handling"""
     term_mos    = max(p["term_mos"], 1)
     start_date  = p["start_date"]
     sqft        = max(p["sqft"], 1)
@@ -40,8 +47,6 @@ def analyze_lease(p):
 
     cfs, rows = [], []
     for i in range(periods):
-        # pick rent increase
-        inc_pct = inc_list[i] if inc_list and i < len(inc_list) else p["inc"]
         # dates
         period_start = start_date + relativedelta(months=12*i)
         if i < full_years:
@@ -51,15 +56,30 @@ def analyze_lease(p):
             period_end = start_date + relativedelta(months=term_mos) - timedelta(days=1)
             frac = extra_mos / 12.0
 
-        # build rates
-        b_year = base * (1 + inc_pct/100)**i
+        # build rates - for custom step rents, use cumulative increases
+        if inc_list and i < len(inc_list):
+            # For custom step rents, apply each year's increase cumulatively
+            b_year = base
+            for j in range(i + 1):  # Include current year's increase
+                b_year *= (1 + inc_list[j]/100)
+        else:
+            # For standard annual increases
+            inc_pct = p["inc"] or 0
+            b_year = base * (1 + inc_pct/100)**i
         raw_opex = opex * (1 + opexinc / 100) ** i
 
         if lease_type == "Full Service (Gross)":
-            base = opex_base or opex
-            o_year = max(0, raw_opex - base)  # tenant pays only the increase
+            # Handle Base Year calculation with proration
+            base_opex = opex_base if opex_base is not None else opex
+            if i == 0:
+                # First year - prorate the expense stop
+                o_year = max(0, (raw_opex - base_opex) * frac)
+            else:
+                # Full years - tenant pays full increase above base
+                o_year = max(0, raw_opex - base_opex)
         else:
-            o_year = raw_opex  # NNN tenant pays full OPEX
+            # NNN / Modified Gross - tenant pays entered components
+            o_year = raw_opex * frac if i == full_years and extra_mos else raw_opex
 
         gross_full = (b_year + o_year + p_year) * sqft
         gross      = gross_full * frac
@@ -70,9 +90,16 @@ def analyze_lease(p):
         else:
             abate_credit = free_mo/12 * base * sqft if i == 0 else 0
 
-        # total credit
-        credit = abate_credit + (ti_credit_full if i==0 else 0)
-        credit += (add_credit_full if i==0 else 0) + (move_credit_full if i==0 else 0)
+        # Only include rent abatement in cash flow
+        credit = abate_credit  # Free rent is the only credit that affects cash flow
+        
+        # Store one-time costs for summary only
+        if i == 0:
+            summary_credits = {
+                "TI Allowance": ti_credit_full,
+                "Additional Credits": add_credit_full,
+                "Moving Expense": move_credit_full
+            }
 
         net = -gross + credit
         cfs.append(net)
@@ -87,9 +114,12 @@ def analyze_lease(p):
             "Net CF":         round(net),
         })
 
-    # metrics
-    npv_raw = npf.npv(disc_pct/100, cfs)
-    npv     = abs(npv_raw)
+    # Calculate NPV
+    if disc_pct == 0:
+        npv = sum(cfs)  # Simple sum for zero discount rate
+    else:
+        npv_raw = npf.npv(disc_pct/100, cfs)
+        npv = abs(npv_raw)
     occ     = sum(-cf for cf in cfs)
 
     # payback in months
@@ -113,6 +143,7 @@ def analyze_lease(p):
         "Avg Eff. Rent":     f"${avg:,.2f} /SF/yr",
         "Payback":           payback_lbl,
         f"NPV ({disc_pct:.2f}%):": f"${npv:,.0f}",
+        "Lease Type":        lease_type,
         "TI Allowance":      f"${ti_credit_full:,.0f}",
         "Moving Exp":        f"${move_credit_full:,.0f}",
         "Construction Cost": f"${construction_full:,.0f}",
@@ -121,8 +152,17 @@ def analyze_lease(p):
 
     return summary, pd.DataFrame(rows)
 
+@lru_cache(maxsize=128)
+@measure_time
+@handle_errors(show_error_ui=True)
 def calculate_lease_metrics(params):
-    """Calculate lease metrics based on input parameters."""
+    """Calculate lease metrics with caching and performance monitoring"""
+    # Validate inputs
+    validate_input(
+        params.get("lease_type"),
+        lambda x: x in ["NNN", "Gross", "Modified Gross"],
+        "Invalid lease type"
+    )
     # Extract parameters
     lease_type = params["lease_type"]
     rent = params["rent"]

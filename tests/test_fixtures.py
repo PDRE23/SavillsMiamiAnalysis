@@ -128,9 +128,9 @@ def test_nnn_step_rent(nnn_step_rent_fixture):
     # Verify step rent schedule
     base_costs = cash_flow["Base Cost"].values
     for i in range(1, len(base_costs)):
-        expected_increase = nnn_step_rent_fixture["rent_incs"][i-1]
-        actual_increase = (base_costs[i] / base_costs[i-1] - 1) * 100
-        assert abs(actual_increase - expected_increase) < 0.1, f"Step rent increase mismatch in year {i}"
+            expected_increase = nnn_step_rent_fixture["rent_incs"][i]
+            actual_increase = (base_costs[i] / base_costs[i-1] - 1) * 100
+            assert abs(actual_increase - expected_increase) < 0.1, f"Step rent increase mismatch in year {i} (expected {expected_increase}%, got {actual_increase}%)"
 
 def test_heavy_free_rent(heavy_free_rent_fixture):
     """Test lease with significant free rent and TI"""
