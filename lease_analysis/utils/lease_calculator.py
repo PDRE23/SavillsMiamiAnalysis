@@ -6,13 +6,29 @@ import pandas as pd
 import numpy as np
 import numpy_financial as npf
 from .performance import measure_time
-from .error_handling import handle_errors, validate_input, AppError
+from .error_handling import handle_errors, AppError
+from .validation import validate_lease_inputs
 from .state_manager import AppState
 
 @measure_time
 @handle_errors(show_error_ui=True)
 def analyze_lease(p: Dict[str, Union[str, float, int, date, List[float], bool, None]]) -> Tuple[Dict[str, Union[str, float]], pd.DataFrame]:
-    """Analyze lease with performance monitoring and error handling"""
+    """
+    Analyze lease with performance monitoring and error handling.
+    
+    Args:
+        p: Dictionary containing lease parameters
+        
+    Returns:
+        Tuple of (summary metrics dict, cash flow DataFrame)
+        
+    Raises:
+        AppError: If input validation fails
+    """
+    # Validate inputs
+    errors = validate_lease_inputs(p)
+    if errors:
+        raise AppError("Invalid lease inputs:\n" + "\n".join(f"- {e}" for e in errors))
     term_mos    = max(p["term_mos"], 1)
     start_date  = p["start_date"]
     sqft        = max(p["sqft"], 1)

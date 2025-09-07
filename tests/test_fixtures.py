@@ -102,8 +102,14 @@ def save_analysis_outputs(fixture_name, summary, cash_flow):
     
     return excel_path, summary_path
 
-def test_fs_base_year(fs_base_year_fixture):
+def test_fs_base_year(fs_base_year_fixture, monkeypatch):
     """Test Full Service lease with Base Year OPEX"""
+    # Mock date.today() to return a fixed date
+    class MockDate:
+        @classmethod
+        def today(cls):
+            return date(2025, 1, 1)
+    monkeypatch.setattr("lease_analysis.utils.validation.date", MockDate)
     summary, cash_flow = analyze_lease(fs_base_year_fixture)
     save_analysis_outputs("fs_base_year", summary, cash_flow)
     
@@ -117,8 +123,14 @@ def test_fs_base_year(fs_base_year_fixture):
     first_year = cash_flow.iloc[0]
     assert first_year["Opex Cost"] == 0, "First year OPEX cost should be zero in FS lease"
 
-def test_nnn_step_rent(nnn_step_rent_fixture):
+def test_nnn_step_rent(nnn_step_rent_fixture, monkeypatch):
     """Test Triple Net lease with custom step rents"""
+    # Mock date.today() to return a fixed date
+    class MockDate:
+        @classmethod
+        def today(cls):
+            return date(2025, 1, 1)
+    monkeypatch.setattr("lease_analysis.utils.validation.date", MockDate)
     summary, cash_flow = analyze_lease(nnn_step_rent_fixture)
     save_analysis_outputs("nnn_step_rent", summary, cash_flow)
     
@@ -132,8 +144,14 @@ def test_nnn_step_rent(nnn_step_rent_fixture):
             actual_increase = (base_costs[i] / base_costs[i-1] - 1) * 100
             assert abs(actual_increase - expected_increase) < 0.1, f"Step rent increase mismatch in year {i} (expected {expected_increase}%, got {actual_increase}%)"
 
-def test_heavy_free_rent(heavy_free_rent_fixture):
+def test_heavy_free_rent(heavy_free_rent_fixture, monkeypatch):
     """Test lease with significant free rent and TI"""
+    # Mock date.today() to return a fixed date
+    class MockDate:
+        @classmethod
+        def today(cls):
+            return date(2025, 1, 1)
+    monkeypatch.setattr("lease_analysis.utils.validation.date", MockDate)
     summary, cash_flow = analyze_lease(heavy_free_rent_fixture)
     save_analysis_outputs("heavy_free_rent", summary, cash_flow)
     
